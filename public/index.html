@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Roblox Mass Upload</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; background: #111; color: #eee; }
+  input, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #333; background: #1c1c1c; color: #eee; box-sizing: border-box; }
+  button { background: #2563eb; cursor: pointer; font-weight: bold; border: none; }
+  button:disabled { background: #444; cursor: not-allowed; }
+  #dropzone { border: 2px dashed #444; border-radius: 10px; padding: 30px; text-align: center; margin: 10px 0; cursor: pointer; }
+  #preview { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 10px 0; }
+  #preview img { width: 100%; height: 60px; object-fit: cover; border-radius: 4px; }
+  .ok { color: #4ade80; }
+  .fail { color: #f87171; }
+  #results { font-size: 13px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<h1>Roblox Mass Upload</h1>
+
+<label>.ROBLOSECURITY Cookie</label>
+<input id="cookie" type="password" placeholder="Paste cookie tai khoan cua ban">
+
+<label>Group ID (tuy chon)</label>
+<input id="groupId" placeholder="De trong neu upload ca nhan">
+
+<div id="dropzone">Keo tha anh vao day, hoac bam de chon file</div>
+<input id="fileInput" type="file" multiple accept="image/*" style="display:none">
+
+<div id="preview"></div>
+
+<button id="uploadBtn">Upload</button>
+
+<div id="status"></div>
+<div id="results"></div>
+
+<script>
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const preview = document.getElementById("preview");
+  const uploadBtn = document.getElementById("uploadBtn");
+  const statusEl = document.getElementById("status");
+  const resultsEl = document.getElementById("results");
+
+  let files = [];
+
+  dropzone.onclick = () => fileInput.click();
+  dropzone.ondragover = (e) => e.preventDefault();
+  dropzone.ondrop = (e) => {
+    e.preventDefault();
+    addFiles([...e.dataTransfer.files]);
+  };
+  fileInput.onchange = () => addFiles([...fileInput.files]);
+
+  function addFiles(newFiles) {
+    files = files.concat(newFiles.filter(f => f.type.startsWith("image/")));
+    renderPreview();
+  }
+
+  function renderPreview() {
+    preview.innerHTML = "";
+    files.forEach(f => {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(f);
+      preview.appendChild(img);
+    });
+  }
+
+  uploadBtn.onclick = async () => {
+    const cookie = document.getElementById("cookie").value.trim();
+    const groupId = document.getElementById("groupId").value.trim();
+
+    if (!cookie || files.length === 0) {
+      statusEl.textContent = "Thieu cookie hoac chua chon anh.";
+      return;
+    }
+
+    uploadBtn.disabled = true;
+    statusEl.textContent = `Dang upload ${files.length} anh...`;
+    resultsEl.innerHTML = "";
+
+    const formData = new FormData();
+    formData.append("cookie", cookie);
+    if (groupId) formData.append("groupId", groupId);
+    files.forEach(f => formData.append("images", f));
+
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+
+      if (data.error) {
+        statusEl.textContent = "Loi: " + data.error;
+      } else {
+        const okCount = data.results.filter(r => r.ok).length;
+        statusEl.textContent = `${okCount}/${data.results.length} thanh cong`;
+        data.results.forEach(r => {
+          const div = document.createElement("div");
+          div.className = r.ok ? "ok" : "fail";
+          div.textContent = `${r.name}: ${r.ok ? "OK" : "FAIL (" + r.status + ")"}`;
+          resultsEl.appendChild(div);
+        });
+      }
+    } catch (e) {
+      statusEl.textContent = "Loi ket noi: " + e;
+    } finally {
+      uploadBtn.disabled = false;
+    }
+  };
+</script>
+
+</body>
+</html>
